@@ -18,9 +18,8 @@ namespace backend.Extensions
             var providerId = ctx.Principal!.FindFirstValue(ClaimTypes.NameIdentifier)!;
             var provider = ctx.Scheme.Name.ToLowerInvariant();
 
-            var name = ctx.Principal.FindFirstValue(ClaimTypes.Name);
-            var email = ctx.Principal.FindFirstValue(ClaimTypes.Email);
-
+            var name = ctx.Principal.FindFirstValue(ClaimTypes.Name) ?? ctx.Principal.FindFirstValue("urn:github:login") ?? "User";
+            
             var userOAuth = db.UserOAuths.FirstOrDefault(o => o.ProviderId == providerId);
 
             Guid userId;
@@ -30,7 +29,6 @@ namespace backend.Extensions
                 var user = new User
                 {
                     Name = name,
-                    Email = email
                 };
 
                 user.OAuths.Add(new UserOAuth

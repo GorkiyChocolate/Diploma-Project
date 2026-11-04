@@ -11,5 +11,10 @@ public static class AuthRoute
 
 		group.MapPost("/login" , AuthController.Login)
 		.AddEndpointFilter<FluentValidationFilter<UserLoginDTO>>();
+
+		group.MapGet("/google" , AuthController.Google);
+		group.MapGet("/github" , AuthController.Github);
+
+		group.MapGet("/callback" , AuthController.Callback);
 	}
 }

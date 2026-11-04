@@ -13,7 +13,7 @@ public class JWTService
 
     public JWTService(IConfiguration configuration)
     {
-        secretKey = configuration.GetConnectionString("DefaultConnection")! ;
+        secretKey = configuration["JWT:Secret"] ?? throw new InvalidOperationException("JWT Secret is missing");
     }
 
     public string GenerateToken(TokenDTO tokenDTO)
