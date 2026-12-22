@@ -1,0 +1,1 @@
+digraph G { rankdir=LR; graph [bgcolor=white, nodesep=.24, ranksep=.35]; node [shape=box,style=rounded,fontname="Times-Roman",fontsize=14]; edge [fontname="Times-Roman",fontsize=12]; "Laptop CLI" -> "Local disk"; Browser -> "ASP.NET Core" [label="HTTPS"]; "Laptop CLI" -> "ASP.NET Core" [style=dashed,label="optional"]; "ASP.NET Core" -> "PostgreSQL" [label="private"];}

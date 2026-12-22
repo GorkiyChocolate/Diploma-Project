@@ -1,0 +1,1 @@
+digraph G { rankdir=LR; graph [bgcolor=white, nodesep=.24, ranksep=.35]; node [shape=box,style=rounded,fontname="Times-Roman",fontsize=14]; edge [fontname="Times-Roman",fontsize=12]; Developer -> DevInit [label="local YAML"]; Publisher -> DevInit [label="browser"]; DevInit -> Files [label="generate"]; DevInit -> "Team registry" [label="optional HTTPS",style=dashed];}
