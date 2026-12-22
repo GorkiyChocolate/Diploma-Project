@@ -3,6 +3,10 @@ using backend.Models;
 using backend.Models.DTOs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Superpower.Model;
+using System.Security.Claims;
 
 public static class AuthController
 {
@@ -38,10 +42,13 @@ public static class AuthController
 
 	public static async Task<IResult> Login(DevInitContext db , JWTService jwt , HttpContext context , UserLoginDTO userDTO)
 	{
-		userDTO.Email = userDTO.Email.Trim();
+		userDTO.Email = userDTO.Email.Trim().ToLower();
 		userDTO.Password = userDTO.Password.Trim();
 		
-		var user = await db.Users.FirstOrDefaultAsync(u => u.Email == userDTO.Email);
+		var user = await db.Users
+		.AsNoTracking()
+		.FirstOrDefaultAsync(u => u.Email == userDTO.Email);
+
 		if(user == null) return Results.BadRequest(new {error = "no account with this email"});
 
 		if(string.IsNullOrEmpty(user.Password)) return Results.BadRequest(new {error = "login with oAuth"});
@@ -55,4 +62,39 @@ public static class AuthController
 
 		return Results.Ok(token);
 	}
+
+	public static async Task<IResult> Google() =>
+	Results.Challenge(
+        new AuthenticationProperties { RedirectUri = "/auth/callback" },
+        new[] { "Google"}); 
+
+	public static async Task<IResult> Github() =>
+	Results.Challenge(
+        new AuthenticationProperties { RedirectUri = "/auth/callback" },
+        new[] { "GitHub"}); 
+
+	public static async Task<IResult> Callback(HttpContext context , JWTService jwt)
+	{
+		var authResults = await context.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+
+		if(!authResults.Succeeded) return Results.Unauthorized();
+
+		var userId = authResults.Principal.FindFirst("user_id")?.Value;
+		var name = authResults.Principal.FindFirst(ClaimTypes.Name)?.Value;
+
+		var token = jwt.GenerateToken(new TokenDTO{Name = name, Id = userId});
+
+		jwt.CreateTokenCookie(context , token);
+
+		await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+
+		return Results.Redirect("/");
+	}
+
+	public static IResult Logout(HttpContext context, JWTService jwt)
+	{
+		jwt.DeleteTokenCookie(context);
+		return Results.Ok(new { message = "logged out" });
+	}
+
 }

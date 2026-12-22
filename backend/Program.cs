@@ -21,36 +21,18 @@ builder.Services.AddOpenApi();
 string connectionString = builder.Configuration.GetConnectionString("DefaultConnection")!;
 builder.Services.AddDbContext<DevInitContext>(options => options.UseNpgsql(connectionString));
 
-if(!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GOOGLE_CLIENT_ID")))
-{
-    builder.Services.AddAuthentication()
-    .AddGoogle(options =>
-    {
-        options.ClientId = Environment.GetEnvironmentVariable("GOOGLE_CLIENT_ID")!;
-        options.ClientSecret = Environment.GetEnvironmentVariable("GOOGLE_CLIENT_SECRET")!;
-        options.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
-        
-        options.Events.OnCreatingTicket = OAuth.OnCreatingTicket;
-    });
-}
-
-if(!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GITHUB_CLIENT_ID")))
-{
-    builder.Services.AddAuthentication()
-    .AddGitHub(options =>
-    {
-        options.ClientId = Environment.GetEnvironmentVariable("GITHUB_CLIENT_ID")!;
-        options.ClientSecret = Environment.GetEnvironmentVariable("GITHUB_CLIENT_SECRET")!;
-        options.Scope.Add("user:email");
-        options.Events.OnCreatingTicket = OAuth.OnCreatingTicket;
-    });
-}
-
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 
 builder.Services.AddScoped<JWTService>();
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
+
+
+var authBuilder = builder.Services.AddAuthentication(options =>
+{
+    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+})
+    .AddCookie(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddJwtBearer(JwtBearerDefaults.AuthenticationScheme , options =>
     {
         options.TokenValidationParameters = new TokenValidationParameters
         {
@@ -61,9 +43,36 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
+if(!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GOOGLE_CLIENT_ID")))
+{
+    authBuilder.AddGoogle(options =>
+    {
+        options.ClientId = Environment.GetEnvironmentVariable("GOOGLE_CLIENT_ID")!;
+        options.ClientSecret = Environment.GetEnvironmentVariable("GOOGLE_CLIENT_SECRET")!;
+        
+        options.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+        options.Events.OnCreatingTicket = OAuth.OnCreatingTicket;
+    });
+}
+
+if(!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GITHUB_CLIENT_ID")))
+{
+    authBuilder .AddGitHub(options =>
+    {
+        options.ClientId = Environment.GetEnvironmentVariable("GITHUB_CLIENT_ID")!;
+        options.ClientSecret = Environment.GetEnvironmentVariable("GITHUB_CLIENT_SECRET")!;
+        options.Scope.Add("user:email");
+
+        options.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+        options.Events.OnCreatingTicket = OAuth.OnCreatingTicket;
+    });
+}
+
+
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
+
 
 if (app.Environment.IsDevelopment())
 {
@@ -74,17 +83,12 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapAuthRoute();
+app.MapServiceRoute();
 
-// app.MapGet("/" , () => Results.Ok("ok"));
-
-// app.MapGet("/google" , async () =>
-// {
-//     return Results.Challenge(
-//         new AuthenticationProperties { RedirectUri = "/" },
-//         new[] { "Google"}
-//     );
-// });
+app.MapGet("/" , () => Results.Ok("Ok"));
 
 app.Run();
