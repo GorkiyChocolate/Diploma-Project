@@ -90,4 +90,11 @@ public static class AuthController
 
 		return Results.Redirect("/");
 	}
+
+	public static IResult Logout(HttpContext context, JWTService jwt)
+	{
+		jwt.DeleteTokenCookie(context);
+		return Results.Ok(new { message = "logged out" });
+	}
+
 }

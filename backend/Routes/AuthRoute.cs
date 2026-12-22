@@ -12,6 +12,8 @@ public static class AuthRoute
 		group.MapPost("/login" , AuthController.Login)
 		.AddEndpointFilter<FluentValidationFilter<UserLoginDTO>>();
 
+		group.MapGet("/logout" , AuthController.Logout).RequireAuthorization();
+
 		group.MapGet("/google" , AuthController.Google);
 		group.MapGet("/github" , AuthController.Github);
 

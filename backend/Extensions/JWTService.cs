@@ -9,6 +9,7 @@ namespace backend.Extensions;
 
 public class JWTService
 {
+    private const string TokenCookieName = "token";
     private readonly string secretKey;
 
     public JWTService(IConfiguration configuration)
@@ -35,13 +36,18 @@ public class JWTService
         return tokenHandler.WriteToken(token);
     }
 
-    public void CreateTokenCookie(HttpContext context , string token) => 
-        context.Response.Cookies.Append("token" , token , new CookieOptions
-        {
-            HttpOnly = true,
-            SameSite = SameSiteMode.Strict,
-            Secure = true,
-            Expires = DateTime.UtcNow.AddHours(1),
-        });
+    private static CookieOptions BuildCookieOptions(DateTimeOffset? expires = null) => new()
+    {
+        HttpOnly = true,
+        SameSite = SameSiteMode.Strict,
+        Secure = true,
+        Path = "/",
+        Expires = expires
+    };
     
+    public void CreateTokenCookie(HttpContext context, string token) =>
+        context.Response.Cookies.Append(TokenCookieName, token, BuildCookieOptions(DateTimeOffset.UtcNow.AddHours(1)));
+
+    public void DeleteTokenCookie(HttpContext context) =>
+        context.Response.Cookies.Delete(TokenCookieName, BuildCookieOptions());
 }

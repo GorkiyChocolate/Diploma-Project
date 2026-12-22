@@ -87,6 +87,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapAuthRoute();
+app.MapServiceRoute();
 
 app.MapGet("/" , () => Results.Ok("Ok"));
 
