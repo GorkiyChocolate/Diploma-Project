@@ -42,18 +42,18 @@ public static class AuthController
 
 	public static async Task<IResult> Login(DevInitContext db , JWTService jwt , HttpContext context , UserLoginDTO userDTO)
 	{
-		userDTO.Email = userDTO.Email.Trim().ToLower();
-		userDTO.Password = userDTO.Password.Trim();
+		string email = userDTO.Email = userDTO.Email.Trim().ToLower();
+		string password = userDTO.Password = userDTO.Password.Trim();
 		
 		var user = await db.Users
 		.AsNoTracking()
-		.FirstOrDefaultAsync(u => u.Email == userDTO.Email);
+		.FirstOrDefaultAsync(u => u.Email == email);
 
 		if(user == null) return Results.BadRequest(new {error = "no account with this email"});
 
 		if(string.IsNullOrEmpty(user.Password)) return Results.BadRequest(new {error = "login with oAuth"});
 
-		bool isPasswordsFits = BCrypt.Net.BCrypt.EnhancedVerify(userDTO.Password , user.Password);
+		bool isPasswordsFits = BCrypt.Net.BCrypt.EnhancedVerify(password , user.Password);
 		if(!isPasswordsFits) return Results.BadRequest(new {error = "password is incorrect"});
 
 		var token = jwt.GenerateToken(new TokenDTO{Id = user.Id.ToString() , Name = user.Name});

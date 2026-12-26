@@ -59,6 +59,12 @@ public partial class DevInitContext : DbContext
             .HasIndex(u => u.Email)
             .IsUnique();
 
+        modelBuilder.HasPostgresExtension("citext");
+        modelBuilder
+            .Entity<User>()
+            .Property(u => u.Email)
+            .HasColumnType("citext");
+            
         modelBuilder
             .Entity<UserOAuth>()
             .HasIndex(o => new {o.Provider , o.ProviderId})
