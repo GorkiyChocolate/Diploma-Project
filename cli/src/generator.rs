@@ -92,26 +92,45 @@ pub fn generate_with_options(
 }
 
 /// Builds one generation plan for all supported output formats.
-///
 /// All YAML documents are rendered in memory.
 /// No filesystem writes occur during this operation.
 pub fn build_generation_plan(
     spec: &CompileSpec,
     custom_manifests: &[KubernetesManifest],
 ) -> Result<GenerationPlan, GenerationError> {
+    build_generation_plan_with_builds(spec, custom_manifests, &[])
+}
+
+/// Builds a complete generation plan, optionally including
+/// applications discovered from existing Dockerfiles.
+///
+/// This function preserves service configuration files,
+/// Kubernetes manifests and CI/CD generation.
+pub fn build_generation_plan_with_builds(
+    spec: &CompileSpec,
+    custom_manifests: &[KubernetesManifest],
+    builds: &[docker_compose_generator::DiscoveredBuild],
+) -> Result<GenerationPlan, GenerationError> {
+    build_generation_plan_for_output(spec, custom_manifests, builds, None)
+}
+
+pub(crate) fn build_generation_plan_for_output(
+    spec: &CompileSpec,
+    custom_manifests: &[KubernetesManifest],
+    builds: &[docker_compose_generator::DiscoveredBuild],
+    output_dir: Option<&Path>,
+) -> Result<GenerationPlan, GenerationError> {
     let mut plan = GenerationPlan::new();
 
-    // Docker Compose
-    if !spec.services.is_empty() {
-        plan.add(docker_compose_generator::plan_docker_compose(
+    // Docker Compose: explicit services + discovered builds.
+    if !spec.services.is_empty() || !builds.is_empty() {
+        plan.add(docker_compose_generator::plan_docker_compose_with_builds(
             &spec.services,
+            builds,
         )?)?;
     }
 
-    // Additional configuration files declared by service recipes.
-    //
-    // These files participate in the same generation plan
-    // as Docker Compose, Kubernetes and CI/CD outputs.
+    // Additional configuration files from service recipes.
     for service in &spec.services {
         let recipe = service.to_recipe();
 
@@ -122,22 +141,41 @@ pub fn build_generation_plan(
         }
     }
 
-    // Legacy Kubernetes Deployment and optional Service
+    // Kubernetes Deployment and optional Service.
     if let Some(deployment) = &spec.kubernetes {
         for file in k8s_generator::plan_kubernetes(deployment)? {
             plan.add(file)?;
         }
     }
 
-    // User-defined Kubernetes manifests:
-    // both Raw Mode and Template Mode.
+    // Custom Kubernetes manifests.
     for file in plan_custom_manifests(custom_manifests)? {
         plan.add(file)?;
     }
 
-    // GitHub Actions or GitLab CI
+    // CI/CD pipeline.
     if let Some(pipeline) = &spec.cicd {
         plan.add(cicd_generator::plan_cicd(pipeline)?)?;
+    }
+
+    // Reserve the environment path after all other
+    // generators have contributed their files.
+    let env_path = Path::new(crate::file_config::env_config::DEVINIT_ENV_FILE);
+
+    if plan
+        .files()
+        .any(|file| file.relative_path.starts_with(env_path))
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            ".env.devinit is reserved for environment generation",
+        )
+        .into());
+    }
+
+    // Environment generation is the final planning step.
+    if let Some(file) = crate::file_config::env_config::plan_devinit_env(spec, output_dir)? {
+        plan.add(file)?;
     }
 
     Ok(plan)
