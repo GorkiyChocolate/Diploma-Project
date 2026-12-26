@@ -31,7 +31,15 @@ public static class AuthController
 		};
 
 		db.Users.Add(user);
-		await db.SaveChangesAsync();
+
+		try
+		{
+			await db.SaveChangesAsync();
+		}
+		catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: "23505"})
+		{
+			return Results.Conflict(new {error = "This email already registred"});
+		}
 
 		var token = jwt.GenerateToken(new TokenDTO{Id = user.Id.ToString() , Name = user.Name});
 		
@@ -42,7 +50,7 @@ public static class AuthController
 
 	public static async Task<IResult> Login(DevInitContext db , JWTService jwt , HttpContext context , UserLoginDTO userDTO)
 	{
-		string email = userDTO.Email = userDTO.Email.Trim().ToLower();
+		string email = userDTO.Email = userDTO.Email.Trim();
 		string password = userDTO.Password = userDTO.Password.Trim();
 		
 		var user = await db.Users
