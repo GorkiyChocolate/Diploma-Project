@@ -13,12 +13,11 @@ public static class AuthController
 	public static async Task<IResult> Register(DevInitContext db , JWTService jwt , HttpContext context , UserRegisterDTO userDTO)
 	{
 		userDTO.Name = userDTO.Name.Trim();
-		userDTO.Email = userDTO.Email.Trim();
-		userDTO.Password = userDTO.Password.Trim();
+		userDTO.Email = userDTO.Email.Trim().ToLowerInvariant();
 
 		if(string.IsNullOrWhiteSpace(userDTO.Email)) return Results.BadRequest(new {error = "your email is empty"});
 		bool isEmailExist = await db.Users.AnyAsync(u => u.Email == userDTO.Email);
-		if(isEmailExist) return Results.BadRequest(new {error = "email is alredy exist"});
+		if(isEmailExist) return Results.Problem(statusCode: 409, detail: "Email already registered.");
 
 		string password = userDTO.Password;
 		string passwordHash = BCrypt.Net.BCrypt.EnhancedHashPassword(password);
@@ -31,44 +30,47 @@ public static class AuthController
 		};
 
 		db.Users.Add(user);
-		await db.SaveChangesAsync();
+
+		try
+		{
+			await db.SaveChangesAsync();
+		}
+		catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: "23505"})
+		{
+			return Results.Problem(statusCode: 409, detail: "Email already registered.");
+		}
 
 		var token = jwt.GenerateToken(new TokenDTO{Id = user.Id.ToString() , Name = user.Name});
 		
 		jwt.CreateTokenCookie(context , token);
 
-		return Results.Ok(token);
+		return Results.Ok(new SessionDTO(user.Id, user.Name));
 	}
 
 	public static async Task<IResult> Login(DevInitContext db , JWTService jwt , HttpContext context , UserLoginDTO userDTO)
 	{
-		userDTO.Email = userDTO.Email.Trim().ToLower();
-		userDTO.Password = userDTO.Password.Trim();
+		string email = userDTO.Email.Trim().ToLowerInvariant();
 		
 		var user = await db.Users
 		.AsNoTracking()
-		.FirstOrDefaultAsync(u => u.Email == userDTO.Email);
+		.FirstOrDefaultAsync(u => u.Email == email);
 
-		if(user == null) return Results.BadRequest(new {error = "no account with this email"});
-
-		if(string.IsNullOrEmpty(user.Password)) return Results.BadRequest(new {error = "login with oAuth"});
-
-		bool isPasswordsFits = BCrypt.Net.BCrypt.EnhancedVerify(userDTO.Password , user.Password);
-		if(!isPasswordsFits) return Results.BadRequest(new {error = "password is incorrect"});
+		if(string.IsNullOrEmpty(user?.Password) || !BCrypt.Net.BCrypt.EnhancedVerify(userDTO.Password, user.Password))
+			return Results.Problem(statusCode: 401, detail: "Invalid email or password.");
 
 		var token = jwt.GenerateToken(new TokenDTO{Id = user.Id.ToString() , Name = user.Name});
 
 		jwt.CreateTokenCookie(context , token);
 
-		return Results.Ok(token);
+		return Results.Ok(new SessionDTO(user.Id, user.Name));
 	}
 
-	public static async Task<IResult> Google() =>
+	public static IResult Google() =>
 	Results.Challenge(
         new AuthenticationProperties { RedirectUri = "/auth/callback" },
         new[] { "Google"}); 
 
-	public static async Task<IResult> Github() =>
+	public static IResult Github() =>
 	Results.Challenge(
         new AuthenticationProperties { RedirectUri = "/auth/callback" },
         new[] { "GitHub"}); 
@@ -80,6 +82,7 @@ public static class AuthController
 		if(!authResults.Succeeded) return Results.Unauthorized();
 
 		var userId = authResults.Principal.FindFirst("user_id")?.Value;
+		if (!Guid.TryParse(userId, out _)) return Results.Unauthorized();
 		var name = authResults.Principal.FindFirst(ClaimTypes.Name)?.Value;
 
 		var token = jwt.GenerateToken(new TokenDTO{Name = name, Id = userId});

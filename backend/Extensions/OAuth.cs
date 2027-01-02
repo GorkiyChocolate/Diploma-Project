@@ -5,6 +5,7 @@ using System.Security.Claims;
 using System.Threading.Tasks;
 using backend.Models;
 using Microsoft.AspNetCore.Authentication.OAuth;
+using Microsoft.EntityFrameworkCore;
 
 namespace backend.Extensions
 {
@@ -20,7 +21,7 @@ namespace backend.Extensions
 
             var name = ctx.Principal.FindFirstValue(ClaimTypes.Name) ?? ctx.Principal.FindFirstValue("urn:github:login") ?? "User";
             
-            var userOAuth = db.UserOAuths.FirstOrDefault(o => o.ProviderId == providerId);
+            var userOAuth = db.UserOAuths.FirstOrDefault(o => o.Provider == provider && o.ProviderId == providerId);
 
             Guid userId;
 
@@ -42,13 +43,13 @@ namespace backend.Extensions
                 try
                 {
                     await db.SaveChangesAsync();
-                }catch(Exception ex)
+                    userId = user.Id;
+                }catch(DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: "23505"})
                 {
-                    Console.WriteLine("DB ERROR" + ex.ToString());
-                    throw;
+                    db.ChangeTracker.Clear();
+                    userId = (await db.UserOAuths.AsNoTracking()
+                        .FirstAsync(o => o.Provider == provider && o.ProviderId == providerId)).UserId;
                 }
-
-                userId = user.Id;
             }
             else
             {

@@ -22,6 +22,10 @@ public partial class DevInitContext : DbContext
     {
         OnModelCreatingPartial(modelBuilder);
 
+        modelBuilder.Entity<Service>().HasIndex(s => s.Name).IsUnique();
+        modelBuilder.Entity<Service>().HasOne<User>().WithMany().HasForeignKey(s => s.OwnerId);
+        modelBuilder.Entity<ServiceVersion>().HasIndex(v => new { v.ServiceId, v.Version }).IsUnique();
+
 
         var idenityEntities = modelBuilder.Model.GetEntityTypes()
             .Where(e => typeof(Identity).IsAssignableFrom(e.ClrType));
@@ -59,6 +63,12 @@ public partial class DevInitContext : DbContext
             .HasIndex(u => u.Email)
             .IsUnique();
 
+        modelBuilder.HasPostgresExtension("citext");
+        modelBuilder
+            .Entity<User>()
+            .Property(u => u.Email)
+            .HasColumnType("citext");
+            
         modelBuilder
             .Entity<UserOAuth>()
             .HasIndex(o => new {o.Provider , o.ProviderId})

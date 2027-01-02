@@ -19,7 +19,14 @@ namespace backend.Models
 		
 		[MaxLength(10)]
 		[Column("latest_version")]
-		public required string LatestVersion { get; set; }
+		public string? LatestVersion { get; set; }
+
+		[Column("owner_id")]
+		public Guid? OwnerId { get; set; }
+
+		[MaxLength(50)]
+		[Column("category")]
+		public string? Category { get; set; }
 
 		[Column("created_at")]
 		public DateTimeOffset CreatedAt { get; set; }
